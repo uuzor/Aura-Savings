@@ -11,10 +11,13 @@ import * as SplashScreen from 'expo-splash-screen';
 import React, { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { WagmiProvider } from 'wagmi';
+import { YieldProvider } from '@yo-protocol/react';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { GoalsProvider } from '@/context/GoalsContext';
 import { WalletProvider } from '@/context/WalletContext';
+import { wagmiConfig } from '@/lib/wagmi';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -33,29 +36,13 @@ function RootLayoutNav() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen
         name="create-goal"
-        options={{
-          presentation: 'modal',
-          headerShown: false,
-        }}
+        options={{ presentation: 'modal', headerShown: false }}
       />
-      <Stack.Screen
-        name="goal/[id]"
-        options={{
-          headerShown: false,
-        }}
-      />
-      <Stack.Screen
-        name="vault/[id]"
-        options={{
-          headerShown: false,
-        }}
-      />
+      <Stack.Screen name="goal/[id]" options={{ headerShown: false }} />
+      <Stack.Screen name="vault/[id]" options={{ headerShown: false }} />
       <Stack.Screen
         name="connect-wallet"
-        options={{
-          presentation: 'modal',
-          headerShown: false,
-        }}
+        options={{ presentation: 'modal', headerShown: false }}
       />
     </Stack>
   );
@@ -80,15 +67,22 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ErrorBoundary>
-        <QueryClientProvider client={queryClient}>
-          <WalletProvider>
-            <GoalsProvider>
-              <GestureHandlerRootView style={{ flex: 1 }}>
-                <RootLayoutNav />
-              </GestureHandlerRootView>
-            </GoalsProvider>
-          </WalletProvider>
-        </QueryClientProvider>
+        <WagmiProvider config={wagmiConfig}>
+          <QueryClientProvider client={queryClient}>
+            <YieldProvider
+              defaultSlippageBps={50}
+              onError={(err) => console.warn('[YieldProvider]', err)}
+            >
+              <WalletProvider>
+                <GoalsProvider>
+                  <GestureHandlerRootView style={{ flex: 1 }}>
+                    <RootLayoutNav />
+                  </GestureHandlerRootView>
+                </GoalsProvider>
+              </WalletProvider>
+            </YieldProvider>
+          </QueryClientProvider>
+        </WagmiProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
   );
