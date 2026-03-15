@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "Aura Savings"
+version = "1.0.0"
+id = "artifacts/aura"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+localPort = 19220
+name = "expo"
+paths = ["/"]
+
+[services.development]
+run = "pnpm --filter @workspace/aura run dev"
+
+[services.env]
+PORT = "19220"
+BASE_PATH = "/"
+
+[services.production]
+build = ["pnpm", "--filter", "@workspace/aura", "run", "build"]
+run = ["pnpm", "--filter", "@workspace/aura", "run", "serve"]

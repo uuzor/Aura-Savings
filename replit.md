@@ -94,3 +94,33 @@ Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHea
 ### `scripts` (`@workspace/scripts`)
 
 Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
+
+### `artifacts/aura` (`@workspace/aura`)
+
+**Aura** — goal-based Web3 savings mobile app (Expo React Native) using the YO Protocol SDK on Base network.
+
+**Concept**: PiggyVest-style behavioral savings (Safelock & Target Goals) backed by real DeFi yield via live YO Protocol vaults.
+
+**Architecture**:
+- `app/_layout.tsx` — Root layout with SafeAreaProvider, QueryClientProvider, WalletProvider, GoalsProvider
+- `app/(tabs)/` — 4-tab navigation: Home (dashboard), Goals (list), Vaults (discovery), Profile
+- `app/create-goal.tsx` — Modal for creating Safelock or Target goals with vault selection
+- `app/goal/[id].tsx` — Goal detail with deposit and redeem flows
+- `app/vault/[id].tsx` — Vault detail with live YO Protocol data
+- `app/connect-wallet.tsx` — Wallet connection modal (address-based storage in AsyncStorage)
+- `context/WalletContext.tsx` — Wallet state (address, connect, disconnect)
+- `context/GoalsContext.tsx` — Goal CRUD + AsyncStorage persistence
+- `hooks/useYoVaults.ts` — Fetches live vault data via `@yo-protocol/core` `createApiClient()` + `getVaults()`
+- `hooks/useUserVaultData.ts` — User performance/balances from YO Protocol
+
+**Key dependencies**:
+- `@yo-protocol/core@1.0.9` — `createApiClient()`, `getVaults()`, vault reads/writes
+- `@yo-protocol/react@1.0.6` — YieldProvider, useDeposit, useRedeem hooks (wired for native builds)
+- `wagmi@^2`, `viem@^2` — Web3 wallet infrastructure
+- `@tanstack/react-query` — Data fetching and caching
+- `expo-linear-gradient`, `expo-blur` — Premium UI effects
+- `expo-haptics` — Touch feedback
+
+**Design**: Dark navy (#080a0f), gold accent (#c5a752), Inter font family
+
+**YO SDK note**: `getVaults()` requires `createApiClient()` as first argument (calls `https://api.yo.xyz/api/v1/vault/stats`). APY values from API are in percentage form (e.g., `10.0` = 10% APY).
