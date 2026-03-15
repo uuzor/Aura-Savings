@@ -56,9 +56,11 @@
     "zod-validation-error": "^3.4.0"
   },
   "dependencies": {
+    "@wagmi/connectors": "^7.2.1",
     "@walletconnect/react-native-compat": "^2.23.8",
     "@yo-protocol/core": "^1.0.9",
     "@yo-protocol/react": "^1.0.6",
+    "expo-clipboard": "^8.0.8",
     "viem": "^2.44.2",
     "wagmi": "^2.19.5"
   }

@@ -6,9 +6,12 @@ import React, {
   ReactNode,
   useCallback,
 } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAccount } from 'wagmi';
 
-const GOALS_KEY = '@aura_goals_v2';
+const API_BASE =
+  process.env['EXPO_PUBLIC_DOMAIN']
+    ? `https://${process.env['EXPO_PUBLIC_DOMAIN']}/api`
+    : '/api';
 
 export type GoalType = 'safelock' | 'target';
 export type GoalStatus = 'active' | 'completed' | 'withdrawn';
@@ -54,64 +57,128 @@ const GoalsContext = createContext<GoalsContextValue>({
   isLoading: true,
 });
 
+function rowToGoal(row: Record<string, unknown>): Goal {
+  return {
+    id: row['id'] as string,
+    name: row['name'] as string,
+    emoji: (row['emoji'] as string) ?? '🎯',
+    type: row['type'] as GoalType,
+    vaultId: (row['vault_id'] as string) ?? '',
+    vaultAddress: (row['vault_address'] as string) ?? '',
+    targetAmount: Number(row['target_amount'] ?? 0),
+    currentAmount: Number(row['current_amount'] ?? 0),
+    depositedShares: Number(row['deposited_shares'] ?? 0),
+    currency: (row['currency'] as 'USDC' | 'USDT') ?? 'USDC',
+    lockDays: Number(row['lock_days'] ?? 0),
+    startDate: row['start_date'] as string,
+    endDate: row['end_date'] as string,
+    status: (row['status'] as GoalStatus) ?? 'active',
+    txHashes: (row['tx_hashes'] as string[]) ?? [],
+    projectedApy: Number(row['projected_apy'] ?? 0),
+  };
+}
+
 export function GoalsProvider({ children }: { children: ReactNode }) {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const { address } = useAccount();
 
   useEffect(() => {
-    loadGoals();
-  }, []);
+    if (address) {
+      loadGoals(address);
+    } else {
+      setGoals([]);
+      setIsLoading(false);
+    }
+  }, [address]);
 
-  const loadGoals = async () => {
+  const loadGoals = async (walletAddress: string) => {
+    setIsLoading(true);
     try {
-      const stored = await AsyncStorage.getItem(GOALS_KEY);
-      if (stored) setGoals(JSON.parse(stored));
-    } catch {}
-    setIsLoading(false);
-  };
-
-  const saveGoals = async (updated: Goal[]) => {
-    await AsyncStorage.setItem(GOALS_KEY, JSON.stringify(updated));
-    setGoals(updated);
+      const res = await fetch(`${API_BASE}/goals/${walletAddress.toLowerCase()}`);
+      if (res.ok) {
+        const data = await res.json();
+        setGoals((data.goals as Record<string, unknown>[]).map(rowToGoal));
+      }
+    } catch (err) {
+      console.warn('Failed to load goals from API:', err);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const addGoal = async (goalData: Omit<Goal, 'id' | 'startDate' | 'status' | 'txHashes'>): Promise<string> => {
     const id = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    const newGoal: Goal = {
-      ...goalData,
-      id,
-      startDate: new Date().toISOString(),
-      status: 'active',
-      txHashes: [],
-    };
-    const updated = [...goals, newGoal];
-    await saveGoals(updated);
+    const startDate = new Date().toISOString();
+    const newGoal: Goal = { ...goalData, id, startDate, status: 'active', txHashes: [] };
+
+    try {
+      const res = await fetch(`${API_BASE}/goals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...newGoal,
+          walletAddress: address?.toLowerCase() ?? '',
+          vaultSymbol: goalData.vaultId ?? '',
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const saved = rowToGoal(data.goal as Record<string, unknown>);
+        setGoals((prev) => [...prev, saved]);
+        return saved.id;
+      }
+    } catch (err) {
+      console.warn('Failed to save goal to API:', err);
+    }
+    setGoals((prev) => [...prev, newGoal]);
     return id;
   };
 
   const updateGoal = async (id: string, updates: Partial<Goal>) => {
-    const updated = goals.map((g) => (g.id === id ? { ...g, ...updates } : g));
-    await saveGoals(updated);
+    setGoals((prev) => prev.map((g) => (g.id === id ? { ...g, ...updates } : g)));
+    try {
+      await fetch(`${API_BASE}/goals/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+    } catch (err) {
+      console.warn('Failed to update goal in API:', err);
+    }
   };
 
   const removeGoal = async (id: string) => {
-    const updated = goals.filter((g) => g.id !== id);
-    await saveGoals(updated);
+    setGoals((prev) => prev.filter((g) => g.id !== id));
+    try {
+      await fetch(`${API_BASE}/goals/${id}`, { method: 'DELETE' });
+    } catch (err) {
+      console.warn('Failed to delete goal from API:', err);
+    }
   };
 
   const addTransaction = async (goalId: string, hash: string, amount: number, shares: number) => {
-    const updated = goals.map((g) => {
-      if (g.id === goalId) {
-        return {
+    setGoals((prev) =>
+      prev.map((g) => {
+        if (g.id !== goalId) return g;
+        const updated = {
           ...g,
           currentAmount: g.currentAmount + amount,
           depositedShares: g.depositedShares + shares,
           txHashes: [...g.txHashes, hash],
         };
-      }
-      return g;
-    });
-    await saveGoals(updated);
+        fetch(`${API_BASE}/goals/${goalId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            currentAmount: updated.currentAmount,
+            depositedShares: updated.depositedShares,
+            txHashes: updated.txHashes,
+          }),
+        }).catch(console.warn);
+        return updated;
+      })
+    );
   };
 
   const totalDeposited = goals.reduce((sum, g) => sum + g.currentAmount, 0);

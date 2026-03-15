@@ -1,13 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const WALLET_STORAGE_KEY = '@aura_wallet_address';
+import React, { createContext, useContext, ReactNode } from 'react';
+import { useAccount, useConnect, useDisconnect } from 'wagmi';
+import { wcConnector } from '@/lib/wagmi';
 
 interface WalletContextValue {
   address: string | null;
   isConnected: boolean;
   isConnecting: boolean;
-  connectWallet: (address: string) => Promise<void>;
+  connectWallet: () => Promise<void>;
   disconnectWallet: () => Promise<void>;
   chainId: number;
 }
@@ -22,46 +21,27 @@ const WalletContext = createContext<WalletContextValue>({
 });
 
 export function WalletProvider({ children }: { children: ReactNode }) {
-  const [address, setAddress] = useState<string | null>(null);
-  const [isConnecting, setIsConnecting] = useState(false);
-  const chainId = 8453; // Base
+  const { address, isConnected, chainId } = useAccount();
+  const { connect, isPending } = useConnect();
+  const { disconnect } = useDisconnect();
 
-  useEffect(() => {
-    loadStoredWallet();
-  }, []);
-
-  const loadStoredWallet = async () => {
-    try {
-      const stored = await AsyncStorage.getItem(WALLET_STORAGE_KEY);
-      if (stored) setAddress(stored);
-    } catch {}
-  };
-
-  const connectWallet = async (addr: string) => {
-    setIsConnecting(true);
-    try {
-      const normalized = addr.toLowerCase().startsWith('0x') ? addr : `0x${addr}`;
-      setAddress(normalized);
-      await AsyncStorage.setItem(WALLET_STORAGE_KEY, normalized);
-    } finally {
-      setIsConnecting(false);
-    }
+  const connectWallet = async () => {
+    connect({ connector: wcConnector });
   };
 
   const disconnectWallet = async () => {
-    setAddress(null);
-    await AsyncStorage.removeItem(WALLET_STORAGE_KEY);
+    disconnect();
   };
 
   return (
     <WalletContext.Provider
       value={{
-        address,
-        isConnected: !!address,
-        isConnecting,
+        address: address ?? null,
+        isConnected,
+        isConnecting: isPending,
         connectWallet,
         disconnectWallet,
-        chainId,
+        chainId: chainId ?? 8453,
       }}
     >
       {children}
